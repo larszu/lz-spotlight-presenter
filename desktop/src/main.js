@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, screen, shell, systemPreferences } = require("electron");
+const { app, BrowserWindow, ipcMain, screen, shell, systemPreferences, powerMonitor } = require("electron");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -240,6 +240,21 @@ app.whenReady().then(() => {
       tunnel = t;
       refreshControl();
     }
+  });
+  // The tunnel is bound to the network it was created on. Rebuild it when the
+  // local addresses change (another Wi-Fi, a phone hotspot) or when the Mac
+  // wakes up with the tunnel no longer connected.
+  let lastNet = lanAddresses(os.networkInterfaces()).sort().join(",");
+  setInterval(() => {
+    const now = lanAddresses(os.networkInterfaces()).sort().join(",");
+    if (now === lastNet) return;
+    lastNet = now;
+    if (tunnel.status !== "online") tunnelCtl.restart();
+  }, 5000);
+  powerMonitor.on("resume", () => {
+    setTimeout(() => {
+      if (tunnel.status !== "online") tunnelCtl.restart();
+    }, 8000);
   });
   // Start the input helper now; on Windows its first start takes seconds.
   input.warmUp();

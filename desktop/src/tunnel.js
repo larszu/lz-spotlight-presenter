@@ -8,6 +8,8 @@ const fs = require("fs");
 const path = require("path");
 
 const BASE = "https://github.com/cloudflare/cloudflared/releases/latest/download/";
+const FIRST_DELAY = 4000;
+const MAX_DELAY = 60000;
 
 function asset() {
   if (process.platform === "darwin") return process.arch === "arm64" ? "cloudflared-darwin-arm64.tgz" : "cloudflared-darwin-amd64.tgz";
@@ -35,46 +37,95 @@ async function ensureBinary(dir) {
   return exe;
 }
 
+// Cloudflare answers 429 when quick tunnels are requested too fast, so a fixed
+// 5 s retry keeps walking into the same limit. Back off instead, up to a minute.
+function nextDelay(delay) {
+  return Math.min(Math.round(delay * 2), MAX_DELAY);
+}
+
 // Keeps a tunnel running and reports { status, url, error } changes.
 function startTunnel({ dir, port, onChange }) {
   let proc = null;
   let stopped = false;
   let retry = null;
+  let delay = FIRST_DELAY;
+  let gen = 1;
 
-  const run = async () => {
+  const schedule = (ms, g) => {
+    clearTimeout(retry);
+    retry = setTimeout(() => run(g), ms);
+  };
+
+  const run = async (g) => {
+    if (stopped || g !== gen) return;
     onChange({ status: "starting" });
     let exe;
     try {
       exe = await ensureBinary(dir);
     } catch (err) {
+      if (stopped || g !== gen) return;
       onChange({ status: "error", error: err.message });
-      retry = setTimeout(run, 30000);
+      schedule(delay, g);
+      delay = nextDelay(delay);
       return;
     }
-    if (stopped) return;
-    proc = spawn(exe, ["tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${port}`], { windowsHide: true });
+    if (stopped || g !== gen) return;
+    const p = spawn(exe, ["tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${port}`], { windowsHide: true });
+    proc = p;
+    let online = false;
+    let why = "";
     const scan = (chunk) => {
-      const m = String(chunk).match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
-      if (m) onChange({ status: "online", url: m[0] });
+      if (g !== gen) return;
+      const text = String(chunk);
+      if (!online) {
+        const m = text.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
+        if (m) {
+          online = true;
+          delay = FIRST_DELAY;
+          onChange({ status: "online", url: m[0], error: null });
+          return;
+        }
+      }
+      // Keep the reason cloudflared gave instead of a generic "disconnected".
+      if (/status 429|Tunnelstore request failed/.test(text)) why = "Cloudflare begrenzt neue Tunnel (429) – neuer Versuch";
+      else if (/quick tunnel provisioning failed/.test(text)) why = "Cloudflare hat den Tunnel abgelehnt – neuer Versuch";
+      else if (/failed to (request|serve) quick Tunnel|Unable to reach the origin/i.test(text)) why = "Cloudflare konnte den Tunnel nicht anlegen – neuer Versuch";
     };
-    proc.stdout.on("data", scan);
-    proc.stderr.on("data", scan);
-    proc.on("exit", () => {
-      proc = null;
-      if (stopped) return;
-      onChange({ status: "error", error: "Tunnel getrennt – neuer Versuch …" });
-      retry = setTimeout(run, 5000);
-    });
+    p.stdout.on("data", scan);
+    p.stderr.on("data", scan);
+    const failed = (reason) => {
+      if (proc === p) proc = null;
+      if (stopped || g !== gen) return;
+      onChange({ status: "error", error: reason });
+      schedule(delay, g);
+      delay = nextDelay(delay);
+    };
+    p.on("error", (err) => failed(`cloudflared startet nicht: ${err.message}`));
+    p.on("exit", () => failed(why || "Tunnel getrennt – neuer Versuch …"));
   };
 
-  run();
+  run(gen);
+
   return {
     stop() {
       stopped = true;
       clearTimeout(retry);
-      if (proc) proc.kill();
+      const p = proc;
+      proc = null;
+      if (p) p.kill();
+    },
+    // Clean restart: a new generation silences the previous process' handlers.
+    restart() {
+      if (stopped) return;
+      clearTimeout(retry);
+      delay = FIRST_DELAY;
+      gen++;
+      const p = proc;
+      proc = null;
+      if (p) p.kill();
+      setTimeout(() => run(gen), 1200);
     }
   };
 }
 
-module.exports = { startTunnel };
+module.exports = { startTunnel, nextDelay, FIRST_DELAY, MAX_DELAY };
