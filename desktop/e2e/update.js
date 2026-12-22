@@ -88,8 +88,21 @@ const mac = {
   }
 };
 
+// Every entry in "Apps & features"; an update must not leave a second one.
+function winEntries() {
+  const script = `
+    $keys = 'HKCU:\\Software', 'HKLM:\\Software', 'HKLM:\\Software\\WOW6432Node' | ForEach-Object { "$_\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*" }
+    ConvertTo-Json -Compress @(Get-ItemProperty $keys -ErrorAction SilentlyContinue |
+      Where-Object { $_.DisplayName -like '${NAME}*' } |
+      ForEach-Object { @{ version = $_.DisplayVersion; icon = $_.DisplayIcon } })`;
+  return JSON.parse(run("powershell", ["-NoProfile", "-Command", script]));
+}
+
 const win = {
-  exe: path.join(process.env.LOCALAPPDATA || "", "Programs", "lz-spotlight-presenter", `${NAME}.exe`),
+  // Where the installer says it put the program.
+  get exe() {
+    return winEntries()[0].icon.replace(/,\d+$/, "").replace(/^"|"$/g, "");
+  },
   async install(file) {
     run(file, ["/S", "/currentuser"]);
     await until("installed program", () => fs.existsSync(this.exe));
@@ -103,11 +116,7 @@ const win = {
     await sleep(2000);
     await this.install(file);
   },
-  // Every entry in "Apps & features"; an update must not leave a second one.
-  installed() {
-    const script = `Get-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*, HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*, HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\* -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like '${NAME}*' } | ForEach-Object { $_.DisplayVersion }`;
-    return run("powershell", ["-NoProfile", "-Command", script]).split(/\s+/).filter(Boolean);
-  }
+  installed: () => winEntries().map((e) => e.version)
 };
 
 const system = MAC ? mac : win;
