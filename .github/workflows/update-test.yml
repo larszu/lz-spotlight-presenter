@@ -1,0 +1,67 @@
+# Builds two versions as real installers and updates one to the other from
+# inside the installed app (desktop/e2e/update.js, docs/update-test.md).
+name: update-test
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - desktop/e2e/**
+      - desktop/src/main.js
+      - desktop/src/update.js
+      - desktop/src/control.html
+      - desktop/package.json
+      - desktop/package-lock.json
+      - .github/workflows/update-test.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  update:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            args: --mac dmg --universal
+            file: "*-universal.dmg"
+          - os: windows-latest
+            args: --win
+            file: "*Setup*.exe"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: desktop
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - name: Latest published installer
+        run: gh release download --repo "$GITHUB_REPOSITORY" --pattern "${{ matrix.file }}" --dir dist/published
+      - name: Build two versions
+        run: |
+          for v in 90.0.0 90.0.1; do
+            node node_modules/electron-builder/cli.js ${{ matrix.args }} --publish never \
+              -c.extraMetadata.version=$v -c.directories.output=dist/$v
+          done
+      - name: Install and update
+        timeout-minutes: 15
+        run: |
+          node e2e/update.js \
+            --published "$(ls dist/published/${{ matrix.file }})" \
+            --old "$(ls dist/90.0.0/${{ matrix.file }})" \
+            --new "$(ls dist/90.0.1/${{ matrix.file }})"
