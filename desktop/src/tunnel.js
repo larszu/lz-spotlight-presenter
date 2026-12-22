@@ -10,6 +10,10 @@ const path = require("path");
 const BASE = "https://github.com/cloudflare/cloudflared/releases/latest/download/";
 const FIRST_DELAY = 4000;
 const MAX_DELAY = 60000;
+const RESTART_DELAY = 1200;
+const PROBE_TRIES = 5;
+const PROBE_PAUSE = 5000;
+const PROBE_TIMEOUT = 5000;
 
 function asset() {
   if (process.platform === "darwin") return process.arch === "arm64" ? "cloudflared-darwin-arm64.tgz" : "cloudflared-darwin-amd64.tgz";
@@ -17,7 +21,14 @@ function asset() {
   return null;
 }
 
-async function ensureBinary(dir) {
+// One download at a time, also when the tunnel is restarted meanwhile.
+let download = null;
+function ensureBinary(dir) {
+  download ??= fetchBinary(dir).finally(() => (download = null));
+  return download;
+}
+
+async function fetchBinary(dir) {
   const exe = path.join(dir, process.platform === "win32" ? "cloudflared.exe" : "cloudflared");
   if (fs.existsSync(exe)) return exe;
   const name = asset();
@@ -43,89 +54,139 @@ function nextDelay(delay) {
   return Math.min(Math.round(delay * 2), MAX_DELAY);
 }
 
+// The public address in cloudflared's output. Its error messages mention
+// api.trycloudflare.com, which is the service and never a tunnel.
+function tunnelUrl(text) {
+  const m = text.match(/https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com/);
+  return m ? m[0] : null;
+}
+
+// The reason cloudflared gave, instead of a generic "disconnected".
+function failureReason(text) {
+  if (/status 429|Tunnelstore request failed/.test(text)) return "Cloudflare begrenzt neue Tunnel (429) – neuer Versuch";
+  if (/quick tunnel provisioning failed/.test(text)) return "Cloudflare hat den Tunnel abgelehnt – neuer Versuch";
+  if (/failed to request quick Tunnel/i.test(text)) return "Cloudflare nicht erreichbar – neuer Versuch";
+  return "Tunnel getrennt – neuer Versuch";
+}
+
+// Does the public address still lead to this app? The local server answers
+// "/" with 200; Cloudflare answers 5xx once the tunnel is gone.
+async function reachable(url) {
+  try {
+    const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(PROBE_TIMEOUT) });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 // Keeps a tunnel running and reports { status, url, error } changes.
-function startTunnel({ dir, port, onChange }) {
+// The last three options are replaced in tests.
+function startTunnel({ dir, port, onChange, getBinary = ensureBinary, spawnProcess = spawn, probe = reachable }) {
   let proc = null;
   let stopped = false;
-  let retry = null;
+  let timer = null; // the next start, a retry or a restart
   let delay = FIRST_DELAY;
-  let gen = 1;
+  let gen = 1; // a new generation silences everything the old process still reports
+  let url = null;
+  let probing = false;
 
-  const schedule = (ms, g) => {
-    clearTimeout(retry);
-    retry = setTimeout(() => run(g), ms);
+  const schedule = (ms) => {
+    clearTimeout(timer);
+    timer = setTimeout(run, ms);
   };
 
-  const run = async (g) => {
-    if (stopped || g !== gen) return;
+  const retry = (error) => {
+    url = null;
+    onChange({ status: "error", error });
+    schedule(delay);
+    delay = nextDelay(delay);
+  };
+
+  async function run() {
+    const g = gen;
+    const stale = () => stopped || g !== gen;
+    if (stale()) return;
     onChange({ status: "starting" });
     let exe;
     try {
-      exe = await ensureBinary(dir);
+      exe = await getBinary(dir);
     } catch (err) {
-      if (stopped || g !== gen) return;
-      onChange({ status: "error", error: err.message });
-      schedule(delay, g);
-      delay = nextDelay(delay);
+      if (!stale()) retry(err.message);
       return;
     }
-    if (stopped || g !== gen) return;
-    const p = spawn(exe, ["tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${port}`], { windowsHide: true });
+    if (stale()) return;
+    const p = spawnProcess(exe, ["tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${port}`], { windowsHide: true });
     proc = p;
-    let online = false;
-    let why = "";
+    let output = ""; // until the address is known; it may arrive in pieces
+    let ended = false;
     const scan = (chunk) => {
-      if (g !== gen) return;
-      const text = String(chunk);
-      if (!online) {
-        const m = text.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
-        if (m) {
-          online = true;
-          delay = FIRST_DELAY;
-          onChange({ status: "online", url: m[0], error: null });
-          return;
-        }
-      }
-      // Keep the reason cloudflared gave instead of a generic "disconnected".
-      if (/status 429|Tunnelstore request failed/.test(text)) why = "Cloudflare begrenzt neue Tunnel (429) – neuer Versuch";
-      else if (/quick tunnel provisioning failed/.test(text)) why = "Cloudflare hat den Tunnel abgelehnt – neuer Versuch";
-      else if (/failed to (request|serve) quick Tunnel|Unable to reach the origin/i.test(text)) why = "Cloudflare konnte den Tunnel nicht anlegen – neuer Versuch";
+      if (stale() || url) return;
+      output = (output + chunk).slice(-8000);
+      url = tunnelUrl(output);
+      if (!url) return;
+      output = "";
+      delay = FIRST_DELAY;
+      onChange({ status: "online", url });
     };
     p.stdout.on("data", scan);
     p.stderr.on("data", scan);
-    const failed = (reason) => {
+    // "error" (cannot start) may or may not be followed by "exit".
+    const end = (error) => {
+      if (ended) return;
+      ended = true;
       if (proc === p) proc = null;
-      if (stopped || g !== gen) return;
-      onChange({ status: "error", error: reason });
-      schedule(delay, g);
-      delay = nextDelay(delay);
+      if (!stale()) retry(error);
     };
-    p.on("error", (err) => failed(`cloudflared startet nicht: ${err.message}`));
-    p.on("exit", () => failed(why || "Tunnel getrennt – neuer Versuch …"));
+    p.on("error", (err) => end(`cloudflared startet nicht: ${err.message}`));
+    // "close" comes after the last output, so the reason is complete.
+    p.on("close", () => end(failureReason(output)));
+  }
+
+  const kill = () => {
+    clearTimeout(timer);
+    gen++;
+    url = null;
+    const p = proc;
+    proc = null;
+    if (p) p.kill();
   };
 
-  run(gen);
+  const restart = () => {
+    if (stopped) return;
+    kill();
+    delay = FIRST_DELAY;
+    schedule(RESTART_DELAY);
+  };
+
+  run();
 
   return {
     stop() {
       stopped = true;
-      clearTimeout(retry);
-      const p = proc;
-      proc = null;
-      if (p) p.kill();
+      kill();
     },
-    // Clean restart: a new generation silences the previous process' handlers.
-    restart() {
-      if (stopped) return;
-      clearTimeout(retry);
-      delay = FIRST_DELAY;
-      gen++;
-      const p = proc;
-      proc = null;
-      if (p) p.kill();
-      setTimeout(() => run(gen), 1200);
+    restart,
+    // Call after a network change or wake-up. cloudflared often reconnects by
+    // itself and then keeps its address, so the phone stays paired. Only a
+    // tunnel that stays unreachable is replaced (new address, new QR code).
+    async recheck() {
+      if (stopped || probing) return;
+      if (!url) return restart();
+      probing = true;
+      const g = gen;
+      try {
+        for (let i = 0; i < PROBE_TRIES; i++) {
+          await new Promise((r) => setTimeout(r, PROBE_PAUSE));
+          if (stopped || g !== gen || !url) return;
+          if (await probe(url)) return;
+        }
+        if (!stopped && g === gen) restart();
+      } finally {
+        probing = false;
+      }
     }
   };
 }
 
-module.exports = { startTunnel, nextDelay, FIRST_DELAY, MAX_DELAY };
+module.exports = { startTunnel, nextDelay, tunnelUrl, failureReason, FIRST_DELAY, MAX_DELAY };

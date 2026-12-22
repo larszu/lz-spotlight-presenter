@@ -180,6 +180,25 @@ function createControl() {
   controlWin.on("closed", () => app.quit());
 }
 
+// "Nur lokales Netz" means just that: no public address while it is selected.
+function syncTunnel() {
+  const wanted = config.qrMode === "internet";
+  if (wanted && !tunnelCtl) {
+    tunnelCtl = startTunnel({
+      dir: path.join(app.getPath("userData"), "bin"),
+      port: PORT,
+      onChange: (t) => {
+        tunnel = t;
+        refreshControl();
+      }
+    });
+  } else if (!wanted) {
+    if (tunnelCtl) tunnelCtl.stop();
+    tunnelCtl = null;
+    tunnel = { status: "off" };
+  }
+}
+
 ipcMain.handle("get-state", controlState);
 ipcMain.handle("set-display", (_e, id) => {
   config.displayId = Number(id);
@@ -197,6 +216,7 @@ ipcMain.handle("new-token", () => {
 ipcMain.handle("set-qr-mode", (_e, mode) => {
   config.qrMode = mode === "lan" ? "lan" : "internet";
   saveConfig();
+  syncTunnel();
   refreshControl();
 });
 ipcMain.handle("test", (_e, msg) => handleMessage(msg));
@@ -233,28 +253,17 @@ app.whenReady().then(() => {
   } catch (err) {
     console.error("[mdns]", err.message);
   }
-  tunnelCtl = startTunnel({
-    dir: path.join(app.getPath("userData"), "bin"),
-    port: PORT,
-    onChange: (t) => {
-      tunnel = t;
-      refreshControl();
-    }
-  });
-  // The tunnel is bound to the network it was created on. Rebuild it when the
-  // local addresses change (another Wi-Fi, a phone hotspot) or when the Mac
-  // wakes up with the tunnel no longer connected.
+  syncTunnel();
+  // Another Wi-Fi, a phone hotspot or waking up can leave the tunnel dead.
   let lastNet = lanAddresses(os.networkInterfaces()).sort().join(",");
   setInterval(() => {
     const now = lanAddresses(os.networkInterfaces()).sort().join(",");
     if (now === lastNet) return;
     lastNet = now;
-    if (tunnel.status !== "online") tunnelCtl.restart();
+    if (tunnelCtl) tunnelCtl.recheck();
   }, 5000);
   powerMonitor.on("resume", () => {
-    setTimeout(() => {
-      if (tunnel.status !== "online") tunnelCtl.restart();
-    }, 8000);
+    if (tunnelCtl) tunnelCtl.recheck();
   });
   // Start the input helper now; on Windows its first start takes seconds.
   input.warmUp();

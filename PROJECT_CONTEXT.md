@@ -27,7 +27,7 @@ Stand 2026-12-16 · erzeugt aus Issues, PRs, Doku, git log, Memory (keine Chats)
 
 ## Bekannte Bugs und Grenzen
 - Mac-App unsigniert: macOS vergisst die Bedienungshilfen-Freigabe nach jedem Update, obwohl der Schalter an wirkt; Eintrag mit "–" entfernen und neu erlauben (README).
-- Tunnel: fester 5-s-Retry läuft in Cloudflare-Rate-Limit (429), Tunnel bleibt nach WLAN-Wechsel oder Aufwachen tot; Korrektur in offenem PR #13 (Backoff 4 s bis 60 s, Neuaufbau) noch nicht gemergt (PR #13).
+- Tunnel: Backoff 4 s bis 60 s und Neuaufbau nach WLAN-Wechsel oder Aufwachen (aus PR #13 übernommen); am echten Netzwechsel noch nicht geprüft.
 - Tunnel braucht cloudflared, einmaliger Download beim ersten Start (README).
 - iPhone fragt einmal nach Bewegungssensor-Freigabe (README).
 - Issue #6 "Phone QR" (Screenshots, kein Text) ist geschlossen; Inhalt nicht auswertbar.
@@ -49,7 +49,7 @@ Stand 2026-12-16 · erzeugt aus Issues, PRs, Doku, git log, Memory (keine Chats)
 
 ## Offene Punkte (Issues)
 - Keine offenen Issues.
-- Offene PRs: #13 Tunnel-Backoff (mergebar); Dependabot #14 bis #19 (mobile/: cross-spawn, node-forge, uuid/config-plugins, terser, ws, semver).
+- Offene PRs: Dependabot #14 bis #19 (mobile/: cross-spawn, node-forge, uuid/config-plugins, terser, ws, semver).
 - Aus Memory: Prüfung mit echtem Handy, Windows-Tastenversand, Mac-Freigabe, ESP32-Hardware.
 
 ## Widersprüche Doku/Code
