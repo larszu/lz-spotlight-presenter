@@ -8,13 +8,13 @@ const v4 = (address, internal = false) => ({ family: "IPv4", address, internal }
 test("Tailscale, VPN, loopback and link-local addresses are hidden", () => {
   const ips = lanAddresses({
     lo0: [v4("127.0.0.1", true)],
-    utun4: [v4("100.111.192.16")],
+    utun4: [v4("100.64.0.2")],
     en5: [v4("100.100.1.1")],
-    en0: [v4("192.168.0.134")],
+    en0: [v4("192.168.1.50")],
     en7: [v4("169.254.3.3")],
     bridge100: [v4("172.20.10.2")]
   });
-  assert.deepStrictEqual(ips, ["192.168.0.134", "172.20.10.2"]);
+  assert.deepStrictEqual(ips, ["192.168.1.50", "172.20.10.2"]);
 });
 
 test("internet clients need the long secret, LAN clients may use the code", () => {
