@@ -109,6 +109,23 @@ Download from [Releases](https://github.com/larszu/lz-spotlight-presenter/releas
   and allow it again. The phone shows a notice when this is needed.
 - **Windows** — `Setup.exe`. Allow *private networks* in the firewall prompt.
 
+#### Updates
+
+At the bottom of its window the app shows the installed version and looks for a
+newer release: at start (the checkbox turns that off) or with
+*Nach Updates suchen*. That is one request to GitHub, nothing else is sent.
+Without internet the app works as before.
+
+1. **Check** – version, date, size and changes are shown. Nothing is downloaded yet.
+2. **Herunterladen** – loads the installer and compares size and SHA-256 with
+   GitHub's values. A broken, incomplete or cancelled download is deleted.
+3. **App beenden und installieren** – only possible while no phone is connected
+   and the pointer is off. macOS opens the disk image: drag the app to
+   *Applications*. Windows starts the setup. Settings are kept.
+
+The checksum protects against damaged files. The releases are not signed yet,
+so it does not prove who built them.
+
 ### Phone
 
 Nothing to install: scan the QR code with the camera, the remote opens in the
@@ -216,7 +233,7 @@ installers and attaches them to the release. Store builds of the phone app:
 `npx eas-cli@latest build --platform ios|android`.
 
 ```
-docs/      screenshots, demo animation (HyperFrames) and remote rendering (Blender)
+docs/      screenshots, demo animation (HyperFrames), remote rendering (Blender), update test
 desktop/   Electron app: server, browser remote, tunnel, overlay, keystrokes
 mobile/    optional Expo app (iOS + Android)
 esp32/     firmware for the ESP32 hardware remote

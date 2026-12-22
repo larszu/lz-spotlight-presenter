@@ -48,8 +48,7 @@ Stand 2026-12-16 · erzeugt aus Issues, PRs, Doku, git log, Memory (keine Chats)
 - Keine Codeabhängigkeit belegt. Markenbezug: LZM-Logo/Brand im README (docs/brand). Companion/Stream Deck über HTTP-API (README).
 
 ## Offene Punkte (Issues)
-- Keine offenen Issues.
-- Offene PRs: #13 Tunnel-Backoff (mergebar); Dependabot #14 bis #19 (mobile/: cross-spawn, node-forge, uuid/config-plugins, terser, ws, semver).
+- #22 Signierte App-Updates: Prüfen, Laden und Installieren sind als drei bestätigte Schritte umgesetzt (desktop/src/update.js); signiertes Manifest und Plattformsignatur offen.
 - Aus Memory: Prüfung mit echtem Handy, Windows-Tastenversand, Mac-Freigabe, ESP32-Hardware.
 
 ## Widersprüche Doku/Code
