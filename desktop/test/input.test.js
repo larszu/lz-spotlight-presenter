@@ -22,7 +22,6 @@ function cursor() {
 test("relative mouse move reaches the system cursor", { skip: !enabled }, async () => {
   const input = require("../src/input");
   input.warmUp();
-  await new Promise((r) => setTimeout(r, 12000)); // first start: PowerShell compiles the C# wrapper
   if (process.platform === "win32") {
     // The CI runner has no mouse; its cursor ignores relative moves until it
     // has been placed once.
@@ -31,8 +30,12 @@ test("relative mouse move reaches the system cursor", { skip: !enabled }, async 
   }
   const a = cursor();
   input.move(-40, -30);
-  await new Promise((r) => setTimeout(r, 1000));
-  const b = cursor();
+  // The first start compiles the C# wrapper; on a busy runner that takes longer
+  // than any fixed pause. The move waits in the helper's input until then.
+  let b = a;
+  for (const end = Date.now() + 60000; b.x === a.x && b.y === a.y && Date.now() < end; b = cursor()) {
+    await new Promise((r) => setTimeout(r, 1000));
+  }
   input.move(40, 30);
   await new Promise((r) => setTimeout(r, 500));
   input.stopInput();
