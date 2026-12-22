@@ -228,6 +228,9 @@ npm test && npm run typecheck
 npx expo start
 ```
 
+The app icon comes from [larszu/lz-icons](https://github.com/larszu/lz-icons)
+(`desktop/build/`, `mobile/assets/`) — copy it from there, do not redraw it.
+
 Release: push a tag `v1.2.3`; GitHub Actions builds the macOS and Windows
 installers and attaches them to the release. Store builds of the phone app:
 `npx eas-cli@latest build --platform ios|android`.

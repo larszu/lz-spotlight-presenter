@@ -15,12 +15,18 @@ const viaInternet = (req) => Boolean(req.headers["cf-connecting-ip"]);
 
 function startServer({ port, getKeys, getStatus = () => ({}), onMessage, onClients }) {
   const remoteHtml = fs.readFileSync(path.join(__dirname, "remote.html"));
+  const appleTouchIcon = fs.readFileSync(path.join(__dirname, "apple-touch-icon.png"));
 
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, "http://localhost");
     if (url.pathname === "/") {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
       res.end(remoteHtml);
+      return;
+    }
+    if (url.pathname === "/apple-touch-icon.png") {
+      res.writeHead(200, { "content-type": "image/png", "cache-control": "max-age=86400" });
+      res.end(appleTouchIcon);
       return;
     }
     if (url.pathname === "/pair") {
