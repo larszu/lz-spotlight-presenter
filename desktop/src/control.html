@@ -24,6 +24,11 @@ code{background:#101012;padding:2px 6px;border-radius:5px;font-size:12px;word-br
 label{display:block;margin-bottom:6px;color:#aaa}
 .seg{display:flex;gap:6px;margin-bottom:10px}.seg button{flex:1}.seg button.on{background:#1677ff}
 .qr img[src=""]{visibility:hidden}
+button:disabled{opacity:.45;cursor:default}
+[hidden]{display:none!important}
+.notes{white-space:pre-wrap;overflow-wrap:anywhere;max-height:140px;overflow:auto;margin-top:8px}
+label.check{display:flex;gap:8px;align-items:center;margin:10px 0 0;padding:4px 0;cursor:pointer}
+progress{width:100%;margin-top:10px;accent-color:#1677ff}
 </style>
 </head>
 <body>
@@ -65,6 +70,21 @@ label{display:block;margin-bottom:6px;color:#aaa}
   <div class="muted" style="margin-top:6px">Befehle: next, prev, black, white, escape, start, laser, spotlight, mouse, off</div>
 </div>
 
+<div class="card" id="update">
+  <div id="uText" role="status"></div>
+  <div class="notes muted" id="uNotes" tabindex="0" aria-label="Änderungen" hidden></div>
+  <progress id="uBar" max="100" aria-label="Download" hidden></progress>
+  <div class="row">
+    <button class="primary" id="uLoad" hidden>Herunterladen</button>
+    <button class="primary" id="uInstall" hidden>App beenden und installieren</button>
+    <button id="uCancel" hidden>Abbrechen</button>
+    <button id="uPage" hidden>Release-Seite öffnen</button>
+    <button id="uCheck">Nach Updates suchen</button>
+  </div>
+  <div class="muted" id="uHint" style="margin-top:8px" hidden></div>
+  <label class="check"><input type="checkbox" id="uAuto"> Beim Start nach Updates suchen</label>
+</div>
+
 <script>
 const $ = (id) => document.getElementById(id);
 let testTimer;
@@ -91,11 +111,53 @@ function render(s) {
     `<div class="row"><span class="warn">Folien weiterschalten braucht die Freigabe „Bedienungshilfen“.</span>
      <button class="primary" id="grant">Freigabe öffnen</button></div>`;
   if (!s.accessibility) $("grant").onclick = () => window.lz.askAccessibility();
+  renderUpdate(s);
   const sel = $("display");
   if (document.activeElement !== sel) {
     sel.innerHTML = s.displays.map((d) => `<option value="${d.id}">${d.label}</option>`).join("");
     sel.value = String(s.displayId);
   }
+}
+
+// Values from GitHub go in as text only, never as HTML.
+function renderUpdate(s) {
+  const u = s.update, o = u.offer;
+  const mb = o && o.file ? `, ${Math.round(o.file.size / 1e6)} MB` : "";
+  const date = o && o.date ? ` vom ${o.date.split("-").reverse().join(".")}` : "";
+  const found = o ? `Version ${o.version}${date}${mb}` : "";
+  const text = {
+    idle: `Version ${s.version}`,
+    checking: "Suche nach Updates …",
+    current: `Version ${s.version} ist aktuell.`,
+    available: `${found} ist verfügbar. Installiert ist ${s.version}.`,
+    downloading: `${found} wird geladen: ${u.percent} %`,
+    ready: `${found} ist geladen und geprüft.`,
+    error: u.error
+  }[u.status];
+  if ($("uText").textContent !== text) $("uText").textContent = text;
+  $("uText").className = u.status === "error" ? "warn" : "";
+  const notes = o ? o.notes : "";
+  if ($("uNotes").textContent !== notes) $("uNotes").textContent = notes;
+  $("uNotes").hidden = !notes;
+  $("uBar").hidden = u.status !== "downloading";
+  $("uBar").value = u.percent || 0;
+  const loadable = ["available", "error"].includes(u.status) && o;
+  $("uLoad").hidden = !loadable || !o.file;
+  $("uLoad").textContent = u.status === "error" ? "Erneut herunterladen" : "Herunterladen";
+  $("uCancel").hidden = u.status !== "downloading";
+  $("uPage").hidden = !loadable;
+  $("uInstall").hidden = u.status !== "ready";
+  $("uInstall").disabled = u.blocked;
+  $("uCheck").hidden = Boolean(loadable) || ["downloading", "ready"].includes(u.status);
+  $("uCheck").disabled = u.status === "checking";
+  const hint = u.status === "ready"
+    ? u.blocked ? "Erst möglich, wenn kein Handy verbunden und der Zeiger aus ist."
+      : s.platform === "darwin" ? "Es öffnet sich ein Fenster: LZ Spotlight Presenter in den Ordner „Programme“ ziehen und neu starten. Danach die Bedienungshilfen neu erlauben."
+      : "Das Installationsprogramm führt durch die nächsten Schritte."
+    : loadable && !o.file ? "Für diesen Rechner gibt es noch keine prüfbare Datei. Der Download steht auf der Release-Seite." : "";
+  $("uHint").textContent = hint;
+  $("uHint").hidden = !hint;
+  $("uAuto").checked = u.auto;
 }
 
 function test(mode) {
@@ -110,6 +172,10 @@ $("mInternet").onclick = () => window.lz.setQrMode("internet");
 $("mLan").onclick = () => window.lz.setQrMode("lan");
 $("tLaser").onclick = () => test("laser");
 $("tSpot").onclick = () => test("spotlight");
+for (const [id, step] of [["uCheck", "check"], ["uLoad", "download"], ["uCancel", "cancel"], ["uInstall", "install"], ["uPage", "page"]]) {
+  $(id).onclick = () => window.lz.update(step);
+}
+$("uAuto").onchange = (e) => window.lz.setUpdateCheck(e.target.checked);
 window.lz.onState(render);
 window.lz.getState().then(render);
 </script>

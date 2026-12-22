@@ -9,17 +9,19 @@ const { startTunnel } = require("./tunnel");
 const { Bonjour } = require("bonjour-service");
 const { startServer } = require("./server");
 const input = require("./input");
+const { createUpdater } = require("./update");
 
 const PORT = 8787;
 const configPath = () => path.join(app.getPath("userData"), "config.json");
 
-let config = { token: randomToken(), secret: randomSecret(), displayId: null, qrMode: "internet" };
+let config = { token: randomToken(), secret: randomSecret(), displayId: null, qrMode: "internet", updateCheck: true };
 let tunnel = { status: "starting" };
 let tunnelCtl = null;
 let bonjour = null;
 let controlWin = null;
 let overlayWin = null;
 let server = null;
+let updater = null;
 let clients = [];
 const pointer = createPointer();
 
@@ -158,8 +160,25 @@ async function controlState() {
     })),
     displayId: targetDisplay().id,
     platform: process.platform,
-    accessibility: inputAllowed()
+    accessibility: inputAllowed(),
+    version: app.getVersion(),
+    update: { ...updater.state, auto: config.updateCheck, blocked: presenting() }
   };
+}
+
+// Installing quits the app, so never while somebody is using it.
+function presenting() {
+  return clients.length > 0 || pointer.mode !== "off";
+}
+
+async function installUpdate() {
+  if (presenting()) return refreshControl();
+  const file = await updater.installer();
+  if (!file || presenting()) return refreshControl();
+  // Windows runs the setup, macOS shows the disk image to drag the app from.
+  const error = await shell.openPath(file);
+  if (error) updater.fail(`Die Installation lässt sich nicht öffnen: ${error}`);
+  else app.quit();
 }
 
 async function refreshControl() {
@@ -200,6 +219,16 @@ ipcMain.handle("set-qr-mode", (_e, mode) => {
   refreshControl();
 });
 ipcMain.handle("test", (_e, msg) => handleMessage(msg));
+ipcMain.handle("update-check", () => updater.check());
+ipcMain.handle("update-download", () => updater.download());
+ipcMain.handle("update-cancel", () => updater.cancel());
+ipcMain.handle("update-install", installUpdate);
+ipcMain.handle("update-page", () => updater.state.offer && shell.openExternal(updater.state.offer.page));
+ipcMain.handle("set-update-check", (_e, on) => {
+  config.updateCheck = Boolean(on);
+  saveConfig();
+  refreshControl();
+});
 ipcMain.handle("ask-accessibility", () => {
   if (process.platform !== "darwin") return;
   systemPreferences.isTrustedAccessibilityClient(true);
@@ -211,6 +240,12 @@ app.on("second-instance", () => controlWin && controlWin.show());
 
 app.whenReady().then(() => {
   loadConfig();
+  updater = createUpdater({
+    version: app.getVersion(),
+    platform: process.platform,
+    dir: path.join(app.getPath("userData"), "updates"),
+    onChange: refreshControl
+  });
   server = startServer({
     port: PORT,
     getKeys: () => ({ code: config.token, secret: config.secret }),
@@ -245,6 +280,7 @@ app.whenReady().then(() => {
   input.warmUp();
   createOverlay();
   createControl();
+  if (app.isPackaged && config.updateCheck) setTimeout(() => updater.check({ silent: true }), 5000);
   for (const ev of ["display-added", "display-removed", "display-metrics-changed"]) {
     screen.on(ev, () => {
       createOverlay();
