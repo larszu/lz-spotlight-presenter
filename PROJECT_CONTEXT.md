@@ -49,7 +49,6 @@ Stand 2026-12-16 · erzeugt aus Issues, PRs, Doku, git log, Memory (keine Chats)
 
 ## Offene Punkte (Issues)
 - #22 Signierte App-Updates: Prüfen, Laden und Installieren sind als drei bestätigte Schritte umgesetzt (desktop/src/update.js); signiertes Manifest und Plattformsignatur offen.
-- Offene PRs: #13 Tunnel-Backoff (mergebar); Dependabot #14 bis #19 (mobile/: cross-spawn, node-forge, uuid/config-plugins, terser, ws, semver).
 - Aus Memory: Prüfung mit echtem Handy, Windows-Tastenversand, Mac-Freigabe, ESP32-Hardware.
 
 ## Widersprüche Doku/Code
