@@ -140,7 +140,8 @@ and arrow keys above it. Laser, spotlight and ‹ › work alongside.
 mobile data, and gives motion control in the browser. *Nur lokales Netz*
 needs phone and computer in the same network and no internet; in the browser
 you then steer laser and spotlight with the finger (hold the button and
-drag), the app also uses motion.
+drag), the app also uses motion. While *Nur lokales Netz* is selected the
+tunnel is off and the computer has no public address.
 
 **No shared Wi-Fi and no internet?** Turn on the phone's hotspot and connect
 the computer to it – via Wi-Fi, USB cable or Bluetooth – then use
@@ -174,7 +175,10 @@ buttons ─ mode / key ──┼─▶ Wi-Fi ───▶├─ /api/...    Comp
 ```
 
 The tunnel uses [cloudflared](https://github.com/cloudflare/cloudflared),
-downloaded once on first start. HTTPS is also what lets the phone browser read
+downloaded once, the first time it is needed. After a change of Wi-Fi or waking
+up, a tunnel that no longer answers is replaced; the QR code then shows the new
+address. If Cloudflare refuses a tunnel, the app shows the reason and tries
+again after 4 seconds, then at growing intervals of up to a minute. HTTPS is also what lets the phone browser read
 the motion sensor. Tailscale and other VPN addresses are not offered, because
 the phone in the room is not on them.
 
