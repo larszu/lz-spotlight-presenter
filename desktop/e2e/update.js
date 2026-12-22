@@ -173,13 +173,14 @@ async function inspect(port, pick) {
     open.delete(msg.id);
   });
   ws.on("error", () => {});
+  ws.on("close", () => open.forEach((answer) => answer({ error: { message: "connection closed" } })));
   const send = (method, params = {}) =>
     new Promise((ok, fail) => {
       open.set(++id, (msg) => (msg.error ? fail(new Error(msg.error.message)) : ok(msg.result)));
       ws.send(JSON.stringify({ id, method, params }));
     });
   const evaluate = async (expression) => {
-    const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+    const r = await send("Runtime.evaluate", { expression, returnByValue: true });
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
     return r.result.value;
   };
@@ -202,7 +203,7 @@ async function startApp(gh) {
   await main.send("Runtime.runIfWaitingForDebugger");
   await main.onPaused;
   const base = `http://127.0.0.1:${gh.port}`;
-  await main.evaluate(`(${swapFetch})(${JSON.stringify({ [API]: `${base}/latest`, [gh.url]: `${base}/file` })})`);
+  await main.evaluate(`(${swapFetch})(${JSON.stringify({ [API]: `${base}/latest`, [gh.url]: `${base}/file` })});true`);
   await main.send("Debugger.disable");
   main.close(); // an attached debugger keeps the process from quitting
 

@@ -59,6 +59,7 @@ jobs:
               -c.extraMetadata.version=$v -c.directories.output=dist/$v
           done
       - name: Install and update
+        timeout-minutes: 15
         run: |
           node e2e/update.js \
             --published "$(ls dist/published/${{ matrix.file }})" \
