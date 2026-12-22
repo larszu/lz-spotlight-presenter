@@ -114,7 +114,7 @@ function Connect({ onTarget }: { onTarget: (t: Target) => void }) {
       <Text style={[styles.muted, { marginTop: 32 }]}>Oder von Hand verbinden</Text>
       <TextInput
         style={styles.input}
-        placeholder="IP-Adresse, z. B. 192.168.0.134"
+        placeholder="IP-Adresse, z. B. 192.168.1.50"
         placeholderTextColor="#666"
         autoCapitalize="none"
         keyboardType="numbers-and-punctuation"

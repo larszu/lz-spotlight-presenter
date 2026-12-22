@@ -3,8 +3,8 @@ import assert from "node:assert";
 import { parseLink, motionDelta, socketUrl } from "../src/link.ts";
 
 test("parses the desktop QR link", () => {
-  assert.deepStrictEqual(parseLink("lzspot://connect?host=192.168.0.134&port=8787&token=757604&name=MBP%20Lars"), {
-    host: "192.168.0.134",
+  assert.deepStrictEqual(parseLink("lzspot://connect?host=192.168.1.50&port=8787&token=757604&name=MBP%20Lars"), {
+    host: "192.168.1.50",
     port: 8787,
     token: "757604",
     secure: undefined,
@@ -13,8 +13,8 @@ test("parses the desktop QR link", () => {
 });
 
 test("parses the http link the system camera also understands", () => {
-  assert.deepStrictEqual(parseLink("http://192.168.0.134:8787/pair?token=757604&name=MBP"), {
-    host: "192.168.0.134",
+  assert.deepStrictEqual(parseLink("http://192.168.1.50:8787/pair?token=757604&name=MBP"), {
+    host: "192.168.1.50",
     port: 8787,
     token: "757604",
     secure: undefined,
@@ -32,8 +32,8 @@ test("parses the internet and local QR codes", () => {
     name: undefined
   });
   assert.strictEqual(socketUrl(net!), "wss://composed-papua-patch-lean.trycloudflare.com:443");
-  const lan = parseLink("http://192.168.0.134:8787/?k=757604");
-  assert.strictEqual(socketUrl(lan!), "ws://192.168.0.134:8787");
+  const lan = parseLink("http://192.168.1.50:8787/?k=757604");
+  assert.strictEqual(socketUrl(lan!), "ws://192.168.1.50:8787");
 });
 
 test("rejects foreign or broken codes", () => {
