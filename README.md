@@ -99,14 +99,14 @@
 
 Download from [Releases](https://github.com/larszu/lz-spotlight-presenter/releases/latest):
 
-- **macOS** — `.dmg` (universal, Apple silicon and Intel). The app is not
-  notarised: on first launch right-click → *Open*. For slide keys, trackpad and keyboard allow
+- **macOS** — `.dmg` (universal, Apple silicon and Intel). The app is signed
+  and notarised by Apple. For slide keys, trackpad and keyboard allow
   *System Settings → Privacy & Security → Accessibility* for
   **LZ Spotlight Presenter**; the app has a button that opens the setting.
   Typing asks once to control *System Events*. Laser and spotlight work without either.
-  The app is unsigned, so macOS forgets this permission after every update
-  while the switch still looks on: remove the entry with “–”, restart the app
-  and allow it again. The phone shows a notice when this is needed.
+  When you update from an unsigned version (1.5.0 or older), macOS forgets this
+  permission once while the switch still looks on: remove the entry with “–”,
+  restart the app and allow it again. The phone shows a notice when this is needed.
 - **Windows** — `Setup.exe`. Allow *private networks* in the firewall prompt.
 
 #### Updates
@@ -123,8 +123,8 @@ Without internet the app works as before.
    and the pointer is off. macOS opens the disk image: drag the app to
    *Applications*. Windows starts the setup. Settings are kept.
 
-The checksum protects against damaged files. The releases are not signed yet,
-so it does not prove who built them.
+The checksum protects against damaged files. The macOS app is signed and notarised;
+the Windows and Linux packages are not, so there it does not prove who built them.
 
 ### Phone
 
