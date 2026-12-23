@@ -64,7 +64,26 @@ test("cloudflared's reason is shown", () => {
   assert.match(failureReason("quick tunnel provisioning failed with status 429: [10000] Tunnelstore request failed"), /429/);
   assert.match(failureReason("quick tunnel provisioning failed"), /abgelehnt/);
   assert.match(failureReason('failed to request quick Tunnel: Post "https://api.trycloudflare.com/tunnel"'), /nicht erreichbar/);
+  assert.match(failureReason("failed to serve quick Tunnel"), /nicht bereitstellen/);
+  assert.match(failureReason("Unable to reach the origin"), /lokalen Server nicht/);
+  assert.match(failureReason("Unable to reach the origin: status 429"), /429/);
   assert.match(failureReason(""), /getrennt/);
+});
+
+test("serve and origin errors reach the status callback and retry only once", async (t) => {
+  const s = await setup(t);
+  s.procs[0].stderr.emit("data", "failed to serve quick ");
+  s.procs[0].stderr.emit("data", "Tunnel");
+  s.procs[0].emit("close", 1);
+  assert.match(s.last().error, /nicht bereitstellen/);
+  await s.pass(FIRST_DELAY);
+  assert.strictEqual(s.procs.length, 2);
+  s.procs[1].stderr.emit("data", "Unable to reach the origin");
+  s.procs[1].emit("close", 1);
+  assert.match(s.last().error, /lokalen Server nicht/);
+  s.ctl.stop();
+  await s.pass(MAX_DELAY);
+  assert.strictEqual(s.procs.length, 2);
 });
 
 test("failed starts wait 4 s, then 8 s, and a working tunnel resets that", async (t) => {

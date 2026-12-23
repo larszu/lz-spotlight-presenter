@@ -66,6 +66,8 @@ function failureReason(text) {
   if (/status 429|Tunnelstore request failed/.test(text)) return "Cloudflare begrenzt neue Tunnel (429) – neuer Versuch";
   if (/quick tunnel provisioning failed/.test(text)) return "Cloudflare hat den Tunnel abgelehnt – neuer Versuch";
   if (/failed to request quick Tunnel/i.test(text)) return "Cloudflare nicht erreichbar – neuer Versuch";
+  if (/failed to serve quick Tunnel/i.test(text)) return "Cloudflare konnte den Tunnel nicht bereitstellen – neuer Versuch";
+  if (/Unable to reach the origin/i.test(text)) return "Cloudflare erreicht den lokalen Server nicht – neuer Versuch";
   return "Tunnel getrennt – neuer Versuch";
 }
 
